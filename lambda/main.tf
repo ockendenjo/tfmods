@@ -2,19 +2,22 @@ locals {
   prefix     = "${var.project_name}-"
   log_prefix = var.project_name
   suffix     = "-${var.aws_env}"
-  full_name  = "${local.prefix}${var.name}${local.suffix}"
+  func_name  = "${local.prefix}${var.name}${local.suffix}"
+  role_name  = "${var.project_name}-${var.aws_env}-lambda-${local.region_abbr}-${var.name}"
+
   regions = {
     "eu-west-1"  = "ew1"
     "eu-north-1" = "en1"
     "us-east-1"  = "ue1"
   }
+
   region_abbr = local.regions[data.aws_region.current.region]
 }
 
 data "aws_region" "current" {}
 
 resource "aws_lambda_function" "main" {
-  function_name = local.full_name
+  function_name = local.func_name
   role          = aws_iam_role.main.arn
   s3_bucket     = var.s3_bucket
   s3_key        = var.s3_object_key
@@ -36,7 +39,7 @@ resource "aws_lambda_function" "main" {
 }
 
 resource "aws_iam_role" "main" {
-  name = "${local.prefix}lambda-${local.region_abbr}-${var.name}${local.suffix}"
+  name = local.role_name
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -77,7 +80,7 @@ resource "aws_cloudwatch_log_metric_filter" "error_logging" {
   pattern        = "{$.level = \"ERROR\"}"
 
   metric_transformation {
-    name      = "${local.full_name}_error_count"
+    name      = "${local.func_name}_error_count"
     namespace = local.log_prefix
     value     = "1"
   }
@@ -88,12 +91,12 @@ resource "aws_cloudwatch_metric_alarm" "error_logging" {
   alarm_name          = "${local.prefix}${var.name}${local.suffix}-errors"
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 1
-  metric_name         = "${local.full_name}_error_count"
+  metric_name         = "${local.func_name}_error_count"
   namespace           = "${local.log_prefix}/Lambda"
   period              = 60
   statistic           = "Sum"
   threshold           = 1
-  alarm_description   = "Triggers when ${local.full_name} has more than 1 error in a minute"
+  alarm_description   = "Triggers when ${local.func_name} has more than 1 error in a minute"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [var.alarm_topic_arn]
 }
